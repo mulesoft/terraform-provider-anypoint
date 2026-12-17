@@ -77,12 +77,6 @@ func NewAnypointClient(config *Config) (*AnypointClient, error) {
 	if config == nil {
 		return nil, fmt.Errorf("config cannot be nil")
 	}
-	if config.ClientID == "" {
-		return nil, fmt.Errorf("client_id is required")
-	}
-	if config.ClientSecret == "" {
-		return nil, fmt.Errorf("client_secret is required")
-	}
 	baseURL := config.BaseURL
 	if baseURL == "" {
 		baseURL = "https://anypoint.mulesoft.com"
@@ -114,13 +108,32 @@ func NewAnypointClient(config *Config) (*AnypointClient, error) {
 	withUserAgent(c.HTTPClient, config.UserAgent)
 
 	config.mu.Lock()
-	if config.Token != "" {
-		c.Token = config.Token
-		c.OrgID = config.OrgID
-		config.mu.Unlock()
+	providedToken, providedOrg := config.Token, config.OrgID
+	config.mu.Unlock()
+	if providedToken != "" {
+		c.Token = providedToken
+		c.OrgID = providedOrg
+		if c.OrgID == "" {
+			if err := c.resolveOrg(); err != nil {
+				return nil, fmt.Errorf("failed to resolve organization from access token: %w", err)
+			}
+			config.mu.Lock()
+			if config.OrgID == "" {
+				config.OrgID = c.OrgID
+			} else {
+				c.OrgID = config.OrgID
+			}
+			config.mu.Unlock()
+		}
 		return c, nil
 	}
-	config.mu.Unlock()
+
+	if config.ClientID == "" {
+		return nil, fmt.Errorf("client_id is required")
+	}
+	if config.ClientSecret == "" {
+		return nil, fmt.Errorf("client_secret is required")
+	}
 
 	if err := c.authenticate(); err != nil {
 		return nil, fmt.Errorf("failed to authenticate: %w", err)

@@ -59,6 +59,7 @@ func TestAnypointProvider_Schema(t *testing.T) {
 		"client_secret",
 		"username",
 		"password",
+		"access_token",
 		"base_url",
 		"timeout",
 	}
@@ -70,7 +71,7 @@ func TestAnypointProvider_Schema(t *testing.T) {
 	}
 
 	// Test sensitive attributes are marked correctly
-	sensitiveAttributes := []string{"client_secret", "password"}
+	sensitiveAttributes := []string{"client_secret", "password", "access_token"}
 	for _, attrName := range sensitiveAttributes {
 		if attr, exists := resp.Schema.Attributes[attrName]; exists {
 			// This is a simplified test - in reality, you'd need to check the specific attribute type
@@ -217,6 +218,7 @@ func buildProviderConfig(t *testing.T, model AnypointProviderModel) tfsdk.Config
 		"client_secret": strVal(model.ClientSecret),
 		"username":      strVal(model.Username),
 		"password":      strVal(model.Password),
+		"access_token":  strVal(model.AccessToken),
 		"base_url":      strVal(model.BaseURL),
 		"timeout":       intVal(model.Timeout),
 	})

@@ -43,6 +43,7 @@ type AnypointProviderModel struct {
 	ClientSecret types.String `tfsdk:"client_secret"`
 	Username     types.String `tfsdk:"username"`
 	Password     types.String `tfsdk:"password"`
+	AccessToken  types.String `tfsdk:"access_token"`
 	BaseURL      types.String `tfsdk:"base_url"`
 	Timeout      types.Int64  `tfsdk:"timeout"`
 }
@@ -82,6 +83,11 @@ func (p *AnypointProvider) Schema(_ context.Context, _ provider.SchemaRequest, r
 				Optional:            true,
 				Sensitive:           true,
 			},
+			"access_token": schema.StringAttribute{
+				MarkdownDescription: "Bearer token obtained out of band (for example after an SSO login). When set, the provider uses this token for every resource and data source and does not call the token endpoint. `client_id`, `client_secret`, `username`, and `password` are not required. May also be provided via ANYPOINT_ACCESS_TOKEN. The token is not refreshed.",
+				Optional:            true,
+				Sensitive:           true,
+			},
 			"base_url": schema.StringAttribute{
 				MarkdownDescription: "The base URL of the Anypoint Platform. Defaults to `https://anypoint.mulesoft.com`. May also be provided via ANYPOINT_BASE_URL environment variable.",
 				Optional:            true,
@@ -113,8 +119,13 @@ func (p *AnypointProvider) ValidateConfig(ctx context.Context, req provider.Vali
 	// When values come from variables or other expressions they are unknown at
 	// validation time.  We can only validate what is statically known; anything
 	// unknown will be checked later during Configure when all values are resolved.
-	if config.AuthType.IsUnknown() || config.ClientID.IsUnknown() || config.ClientSecret.IsUnknown() ||
+	if config.AccessToken.IsUnknown() || config.AuthType.IsUnknown() || config.ClientID.IsUnknown() || config.ClientSecret.IsUnknown() ||
 		config.Username.IsUnknown() || config.Password.IsUnknown() {
+		return
+	}
+
+	// An out-of-band bearer token is a complete credential. Login fields are not required.
+	if stringValueOrEnv(config.AccessToken, "ANYPOINT_ACCESS_TOKEN") != "" {
 		return
 	}
 
@@ -203,6 +214,9 @@ func (p *AnypointProvider) Configure(ctx context.Context, req provider.Configure
 		// Identify this provider (and the Terraform core driving it) on every
 		// Anypoint API request so backend traffic can be attributed to it.
 		UserAgent: client.UserAgent(p.version, req.TerraformVersion),
+		// A caller-supplied bearer token skips the token endpoint for every
+		// resource. OrgID is resolved once, on the first client build.
+		Token: stringValueOrEnv(config.AccessToken, "ANYPOINT_ACCESS_TOKEN"),
 	}
 
 	// Grant selection preserves the provider's long-standing behavior: the client picks

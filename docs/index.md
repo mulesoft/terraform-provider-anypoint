@@ -35,8 +35,11 @@ The provider supports two authentication modes, selected with `auth_type`:
 |-------------|-------|-------------|-----------------|
 | `connected_app` (default) | `client_credentials` | `client_id` + `client_secret` | the **Connected App** (no user) |
 | `user` | `password` | `client_id` + `client_secret` + `username` + `password` | a **user** (the app acts on the user's behalf) |
+| *(omit `auth_type`)* | none — the token is used as-is | `access_token` | whoever that token belongs to |
 
 For `connected_app`, create a [Connected App](https://docs.mulesoft.com/access-management/connected-apps-overview) in your root org with the scopes required for the resources you intend to manage.
+
+Set `access_token` (or `ANYPOINT_ACCESS_TOKEN`) when the token was obtained outside Terraform, for example after an SSO login. The provider sends that bearer token on every resource and data source and does not call the token endpoint. `client_id`, `client_secret`, `username`, and `password` are not required. The token is not refreshed, so it has to last for the whole `apply`. Prefer the environment variable: a provider attribute is sensitive, but it is still stored in state.
 
 ### Two Access Management operations require `auth_type = "user"`
 
@@ -91,6 +94,7 @@ If a `client_credentials` app is missing these scopes, `terraform apply` fails *
 - `auth_type` (String) – Authentication type. Valid values: `connected_app` (default) for the client-credentials flow, or `user` for the password-grant flow. Most resources work with either; `anypoint_connected_app` and `anypoint_team` role assignment **require** `user` (see Authentication above). May also be provided via `ANYPOINT_AUTH_TYPE`.
 - `username` (String) – Username for user authentication (only required when `auth_type = "user"`). May also be provided via `ANYPOINT_USERNAME`.
 - `password` (String, Sensitive) – Password for user authentication (only required when `auth_type = "user"`). May also be provided via `ANYPOINT_PASSWORD`.
+- `access_token` (String, Sensitive) – Bearer token obtained out of band. When set, it is used for every resource and data source and the token endpoint is not called. May also be provided via `ANYPOINT_ACCESS_TOKEN`.
 - `base_url` (String) – Anypoint Platform base URL. Defaults to `https://anypoint.mulesoft.com`. Override for EU (`https://eu1.anypoint.mulesoft.com`), GovCloud, or staging environments.
 
 ## Resources by Category
