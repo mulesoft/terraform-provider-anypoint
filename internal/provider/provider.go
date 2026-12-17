@@ -84,7 +84,7 @@ func (p *AnypointProvider) Schema(_ context.Context, _ provider.SchemaRequest, r
 				Sensitive:           true,
 			},
 			"access_token": schema.StringAttribute{
-				MarkdownDescription: "Bearer token obtained out of band (for example after an SSO login). When set, the provider uses this token for every resource and data source and does not call the token endpoint. `client_id`, `client_secret`, `username`, and `password` are not required. May also be provided via ANYPOINT_ACCESS_TOKEN. The token is not refreshed.",
+				MarkdownDescription: "Bearer token obtained out of band (for example after an SSO login). When set on the provider, this token is used for every resource and data source and the token endpoint is not called, even if `auth_type` or a client id is also set. `ANYPOINT_ACCESS_TOKEN` is used only when no client id is configured, so a stray environment token does not replace an existing client-id setup. The token is not refreshed. If the token cannot call `/accounts/api/me`, resources that set `organization_id` still run.",
 				Optional:            true,
 				Sensitive:           true,
 			},
@@ -98,6 +98,20 @@ func (p *AnypointProvider) Schema(_ context.Context, _ provider.SchemaRequest, r
 			},
 		},
 	}
+}
+
+// accessToken returns the bearer token for this configuration.
+// A value set on the provider always wins, including over auth_type and client_id.
+// ANYPOINT_ACCESS_TOKEN applies only when no client id is configured, so a stray
+// environment token cannot replace an existing client-id or username setup.
+func accessToken(config AnypointProviderModel) string {
+	if !config.AccessToken.IsNull() && !config.AccessToken.IsUnknown() && config.AccessToken.ValueString() != "" {
+		return config.AccessToken.ValueString()
+	}
+	if stringValueOrEnv(config.ClientID, "ANYPOINT_CLIENT_ID") != "" {
+		return ""
+	}
+	return os.Getenv("ANYPOINT_ACCESS_TOKEN")
 }
 
 // stringValueOrEnv returns the config value if set, otherwise falls back to
@@ -125,7 +139,7 @@ func (p *AnypointProvider) ValidateConfig(ctx context.Context, req provider.Vali
 	}
 
 	// An out-of-band bearer token is a complete credential. Login fields are not required.
-	if stringValueOrEnv(config.AccessToken, "ANYPOINT_ACCESS_TOKEN") != "" {
+	if accessToken(config) != "" {
 		return
 	}
 
@@ -216,7 +230,7 @@ func (p *AnypointProvider) Configure(ctx context.Context, req provider.Configure
 		UserAgent: client.UserAgent(p.version, req.TerraformVersion),
 		// A caller-supplied bearer token skips the token endpoint for every
 		// resource. OrgID is resolved once, on the first client build.
-		Token: stringValueOrEnv(config.AccessToken, "ANYPOINT_ACCESS_TOKEN"),
+		Token: accessToken(config),
 	}
 
 	// Grant selection preserves the provider's long-standing behavior: the client picks

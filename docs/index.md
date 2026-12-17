@@ -35,11 +35,11 @@ The provider supports two authentication modes, selected with `auth_type`:
 |-------------|-------|-------------|-----------------|
 | `connected_app` (default) | `client_credentials` | `client_id` + `client_secret` | the **Connected App** (no user) |
 | `user` | `password` | `client_id` + `client_secret` + `username` + `password` | a **user** (the app acts on the user's behalf) |
-| *(omit `auth_type`)* | none — the token is used as-is | `access_token` | whoever that token belongs to |
+| `access_token` set | none — the token is used as-is | `access_token` alone is enough | whoever that token belongs to |
 
 For `connected_app`, create a [Connected App](https://docs.mulesoft.com/access-management/connected-apps-overview) in your root org with the scopes required for the resources you intend to manage.
 
-Set `access_token` (or `ANYPOINT_ACCESS_TOKEN`) when the token was obtained outside Terraform, for example after an SSO login. The provider sends that bearer token on every resource and data source and does not call the token endpoint. `client_id`, `client_secret`, `username`, and `password` are not required. The token is not refreshed, so it has to last for the whole `apply`. Prefer the environment variable: a provider attribute is sensitive, but it is still stored in state.
+`access_token` is for a bearer token obtained outside Terraform, for example after an SSO login. Set it on the provider and it is sent on every resource and data source. The token endpoint is not called, even if `auth_type` or a client id is also set. `client_id`, `client_secret`, `username`, and `password` are not required. `ANYPOINT_ACCESS_TOKEN` is used only when no client id is configured, so a token left in the environment does not replace an existing client-id setup. The token is not refreshed, so it has to last for the whole `apply`. If the token cannot call `/accounts/api/me`, set `organization_id` on each resource. Prefer the environment variable when you do not also set a client id: a provider attribute is sensitive, but it is still stored in state.
 
 ### Two Access Management operations require `auth_type = "user"`
 
@@ -86,15 +86,20 @@ If a `client_credentials` app is missing these scopes, `terraform apply` fails *
 
 ### Required
 
-- `client_id` (String) – Connected App client ID.
-- `client_secret` (String, Sensitive) – Connected App client secret.
+One of these credential sets is required:
+
+- `client_id` and `client_secret` (and `username` / `password` when `auth_type = "user"`).
+- `access_token` alone.
+
+- `client_id` (String) – Connected App client ID. Not required when `access_token` is set.
+- `client_secret` (String, Sensitive) – Connected App client secret. Not required when `access_token` is set.
 
 ### Optional
 
 - `auth_type` (String) – Authentication type. Valid values: `connected_app` (default) for the client-credentials flow, or `user` for the password-grant flow. Most resources work with either; `anypoint_connected_app` and `anypoint_team` role assignment **require** `user` (see Authentication above). May also be provided via `ANYPOINT_AUTH_TYPE`.
 - `username` (String) – Username for user authentication (only required when `auth_type = "user"`). May also be provided via `ANYPOINT_USERNAME`.
 - `password` (String, Sensitive) – Password for user authentication (only required when `auth_type = "user"`). May also be provided via `ANYPOINT_PASSWORD`.
-- `access_token` (String, Sensitive) – Bearer token obtained out of band. When set, it is used for every resource and data source and the token endpoint is not called. May also be provided via `ANYPOINT_ACCESS_TOKEN`.
+- `access_token` (String, Sensitive) – Bearer token obtained out of band. When set on the provider, it is used for every resource and data source and wins over `auth_type`. `ANYPOINT_ACCESS_TOKEN` applies only when no client id is configured.
 - `base_url` (String) – Anypoint Platform base URL. Defaults to `https://anypoint.mulesoft.com`. Override for EU (`https://eu1.anypoint.mulesoft.com`), GovCloud, or staging environments.
 
 ## Resources by Category

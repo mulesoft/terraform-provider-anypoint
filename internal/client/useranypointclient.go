@@ -40,11 +40,12 @@ type UserClientConfig struct {
 	Timeout      int
 	// UserAgent is stamped on every outbound request so the Anypoint backend can
 	// attribute API traffic to this provider and its version. May be empty.
-	UserAgent string
-	mu        sync.Mutex
-	Token     string
-	OrgID     string
-	Cache     *ResponseCache
+	UserAgent     string
+	mu            sync.Mutex
+	Token         string
+	OrgID         string
+	orgLookupDone bool
+	Cache         *ResponseCache
 }
 
 // NewUserAnypointClient creates an Anypoint API client for the resources that historically
@@ -70,7 +71,7 @@ func NewUserAnypointClient(config *UserClientConfig) (*UserAnypointClient, error
 	}
 
 	config.mu.Lock()
-	providedToken, providedOrg := config.Token, config.OrgID
+	providedToken, providedOrg, lookedUp := config.Token, config.OrgID, config.orgLookupDone
 	config.mu.Unlock()
 
 	// Password grant needs both halves. Having exactly one is a configuration mistake;
@@ -116,15 +117,16 @@ func NewUserAnypointClient(config *UserClientConfig) (*UserAnypointClient, error
 	if providedToken != "" {
 		c.Token = providedToken
 		c.OrgID = providedOrg
-		if c.OrgID == "" {
-			if err := c.resolveOrg(); err != nil {
-				return nil, fmt.Errorf("failed to resolve organization from access token: %w", err)
-			}
+		if c.OrgID == "" && !lookedUp {
+			err := c.resolveOrg()
 			config.mu.Lock()
-			if config.OrgID == "" {
+			config.orgLookupDone = true
+			if err == nil && config.OrgID == "" {
 				config.OrgID = c.OrgID
-			} else {
+			} else if config.OrgID != "" {
 				c.OrgID = config.OrgID
+			} else {
+				c.OrgID = ""
 			}
 			config.mu.Unlock()
 		}

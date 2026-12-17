@@ -95,3 +95,31 @@ func TestNewUserAnypointClient_UsesProvidedAccessToken(t *testing.T) {
 		t.Errorf("token endpoint calls = %d, want 0", tokenCalls)
 	}
 }
+
+func TestNewAnypointClient_AccessTokenSurvivesMeFailure(t *testing.T) {
+	var meCalls int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/accounts/api/me" {
+			meCalls++
+			http.Error(w, "no profile", http.StatusUnauthorized)
+			return
+		}
+		http.Error(w, "unexpected "+r.URL.Path, http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+
+	cfg := &Config{BaseURL: srv.URL, Token: "sso-token", Cache: NewResponseCache()}
+	c, err := NewAnypointClient(cfg)
+	if err != nil {
+		t.Fatalf("NewAnypointClient: %v", err)
+	}
+	if c.Token != "sso-token" || c.OrgID != "" {
+		t.Errorf("Token=%q OrgID=%q", c.Token, c.OrgID)
+	}
+	if _, err := NewAnypointClient(cfg); err != nil {
+		t.Fatalf("second client: %v", err)
+	}
+	if meCalls != 1 {
+		t.Errorf("/me calls = %d, want 1", meCalls)
+	}
+}
