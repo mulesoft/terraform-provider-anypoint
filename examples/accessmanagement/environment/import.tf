@@ -8,8 +8,10 @@
 #
 # Import ID format:
 #   anypoint_environment -> <environment_id>
-#   (The organization is resolved from the provider's configured org, or set
-#   explicitly via the organization_id attribute on the resource.)
+#     (The organization is resolved from the provider's configured org.)
+#   anypoint_environment -> <organization_id>/<environment_id>
+#     (Required to import an environment that lives in a child business group /
+#     sub-org, since those environments are not visible under the root org.)
 
 # locals {
 #   env_id = "<env_id>"  # e.g. "c0c9f7f5-57bb-4333-82d7-dbdcab912234"

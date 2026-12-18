@@ -3,6 +3,7 @@ package accessmanagement
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -466,7 +467,19 @@ func (r *EnvironmentResource) Delete(ctx context.Context, req resource.DeleteReq
 	}
 }
 
-// ImportState imports the resource into Terraform state.
+// ImportState supports two import ID formats:
+//   - "<environmentID>"                   — falls back to the org from provider credentials (backwards compatible)
+//   - "<organizationID>/<environmentID>"  — required when the environment lives in a child business group (sub-org)
 func (r *EnvironmentResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	parts := strings.Split(req.ID, "/")
+	switch len(parts) {
+	case 1:
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), parts[0])...)
+	case 2:
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("organization_id"), parts[0])...)
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), parts[1])...)
+	default:
+		resp.Diagnostics.AddError("Invalid import ID",
+			"Expected format: environment_id or organization_id/environment_id")
+	}
 }
