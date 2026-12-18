@@ -83,6 +83,44 @@ func TestEnvironmentResource_ImportState_PassthroughID(t *testing.T) {
 	}
 }
 
+func TestEnvironmentResource_ImportState_CompositeOrgAndEnvID(t *testing.T) {
+	r := NewEnvironmentResource().(*EnvironmentResource)
+	ctx := context.Background()
+	schemaResp, rawState := buildNullStateForResource(t, r)
+
+	req := resource.ImportStateRequest{ID: "org-uuid-123/env-uuid-abc"}
+	resp := &resource.ImportStateResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: rawState.Raw}}
+	r.ImportState(ctx, req, resp)
+
+	if resp.Diagnostics.HasError() {
+		t.Fatalf("ImportState() unexpected errors: %v", resp.Diagnostics.Errors())
+	}
+	var got EnvironmentResourceModel
+	if diags := resp.State.Get(ctx, &got); diags.HasError() {
+		t.Fatalf("State.Get errors: %v", diags.Errors())
+	}
+	if got.OrganizationID.ValueString() != "org-uuid-123" {
+		t.Errorf("OrganizationID = %q, want org-uuid-123", got.OrganizationID.ValueString())
+	}
+	if got.ID.ValueString() != "env-uuid-abc" {
+		t.Errorf("ID = %q, want env-uuid-abc", got.ID.ValueString())
+	}
+}
+
+func TestEnvironmentResource_ImportState_InvalidID(t *testing.T) {
+	r := NewEnvironmentResource().(*EnvironmentResource)
+	ctx := context.Background()
+	schemaResp, rawState := buildNullStateForResource(t, r)
+
+	req := resource.ImportStateRequest{ID: "org/env/extra"}
+	resp := &resource.ImportStateResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: rawState.Raw}}
+	r.ImportState(ctx, req, resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Fatal("ImportState() expected an error for a 3-part import ID, got none")
+	}
+}
+
 // ── TeamResource ─────────────────────────────────────────────────────────────
 
 func TestTeamResource_ImportState_PassthroughID(t *testing.T) {
