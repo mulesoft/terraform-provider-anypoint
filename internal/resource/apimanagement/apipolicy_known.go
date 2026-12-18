@@ -790,6 +790,28 @@ func (r *KnownPolicyResource) Create(ctx context.Context, req resource.CreateReq
 		}
 		policy, err = r.client.CreateAPIPolicy(ctx, orgID, envID, apiID, createReq)
 	}
+	// The outbound create endpoint ignores `disabled`; apply it with a follow-up PATCH
+	// so the result matches the plan (otherwise Terraform reports an inconsistent result).
+	if err == nil && r.policyInfo.OutboundPolicy && policy != nil &&
+		!data.Disabled.IsNull() && !data.Disabled.IsUnknown() &&
+		data.Disabled.ValueBool() != policy.Disabled {
+		d := data.Disabled.ValueBool()
+		patched, patchErr := r.client.UpdateOutboundAPIPolicy(ctx, orgID, envID, apiID, policy.ID,
+			&apimanagement.UpdateOutboundAPIPolicyRequest{
+				ConfigurationData: configData,
+				AssetVersion:      assetVersion,
+				Disabled:          &d,
+			})
+		if patchErr != nil {
+			resp.Diagnostics.AddError("Error setting policy disabled state",
+				fmt.Sprintf("Policy %d was created but setting disabled=%t failed: %s", policy.ID, d, patchErr))
+			return
+		}
+		if patched != nil {
+			policy = patched
+		}
+		policy.Disabled = d
+	}
 	if err != nil {
 		errMsg := "Could not create policy: " + err.Error()
 		if strings.Contains(err.Error(), "does not have an implementation") &&
@@ -924,6 +946,10 @@ func (r *KnownPolicyResource) Update(ctx context.Context, req resource.UpdateReq
 			var ids []string
 			plan.UpstreamIDs.ElementsAs(ctx, &ids, false)
 			outboundUpdateReq.UpstreamIDs = ids
+		}
+		if !plan.Disabled.IsNull() && !plan.Disabled.IsUnknown() {
+			d := plan.Disabled.ValueBool()
+			outboundUpdateReq.Disabled = &d
 		}
 		policy, err = r.client.UpdateOutboundAPIPolicy(ctx, orgID, envID, apiID, policyID, outboundUpdateReq)
 	} else {

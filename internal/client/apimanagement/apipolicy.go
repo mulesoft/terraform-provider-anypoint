@@ -101,12 +101,14 @@ type CreateOutboundAPIPolicyRequest struct {
 }
 
 // UpdateOutboundAPIPolicyRequest is the payload for updating an outbound policy.
-// The xapi/v1 outbound endpoint does NOT accept pointcutData, order, or disabled.
+// Updates go through the universal api/v1 PATCH endpoint, which accepts `disabled`
+// (the xapi/v1 create endpoint does not, so disabled is applied via a follow-up PATCH).
 type UpdateOutboundAPIPolicyRequest struct {
 	ConfigurationData map[string]interface{} `json:"configurationData,omitempty"`
 	AssetVersion      string                 `json:"assetVersion,omitempty"`
 	Label             string                 `json:"label,omitempty"`
 	UpstreamIDs       []string               `json:"upstreamIds,omitempty"`
+	Disabled          *bool                  `json:"disabled,omitempty"`
 }
 
 // --- CRUD Operations ---
