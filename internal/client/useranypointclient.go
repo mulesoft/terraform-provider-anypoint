@@ -40,11 +40,12 @@ type UserClientConfig struct {
 	Timeout      int
 	// UserAgent is stamped on every outbound request so the Anypoint backend can
 	// attribute API traffic to this provider and its version. May be empty.
-	UserAgent string
-	mu        sync.Mutex
-	Token     string
-	OrgID     string
-	Cache     *ResponseCache
+	UserAgent     string
+	mu            sync.Mutex
+	Token         string
+	OrgID         string
+	orgLookupDone bool
+	Cache         *ResponseCache
 }
 
 // NewUserAnypointClient creates an Anypoint API client for the resources that historically
@@ -52,12 +53,6 @@ type UserClientConfig struct {
 // a username/password resolves: password grant (auth_type = "user") when both are set,
 // client_credentials grant (auth_type = "connected_app", the default) when neither is.
 func NewUserAnypointClient(config *UserClientConfig) (*UserAnypointClient, error) {
-	if config.ClientID == "" {
-		return nil, fmt.Errorf("client_id is required")
-	}
-	if config.ClientSecret == "" {
-		return nil, fmt.Errorf("client_secret is required")
-	}
 	// Username/password are only required for the password grant (auth_type = "user").
 	// The provider-level Configure already folds in ANYPOINT_USERNAME / ANYPOINT_PASSWORD
 	// before we get here, so config.Username / config.Password may be non-empty via either
@@ -75,9 +70,14 @@ func NewUserAnypointClient(config *UserClientConfig) (*UserAnypointClient, error
 		password = os.Getenv("ANYPOINT_ADMIN_PASSWORD")
 	}
 
+	config.mu.Lock()
+	providedToken, providedOrg, lookedUp := config.Token, config.OrgID, config.orgLookupDone
+	config.mu.Unlock()
+
 	// Password grant needs both halves. Having exactly one is a configuration mistake;
 	// having neither is the valid client_credentials path and must not error here.
-	if (username == "") != (password == "") {
+	// A caller-supplied bearer token skips this check and the login call.
+	if providedToken == "" && (username == "") != (password == "") {
 		return nil, fmt.Errorf("username and password must be set together for password grant auth " +
 			"(set both on the provider configuration, or via ANYPOINT_USERNAME/ANYPOINT_PASSWORD or " +
 			"ANYPOINT_ADMIN_USERNAME/ANYPOINT_ADMIN_PASSWORD) — or leave both unset to use client_credentials grant")
@@ -114,14 +114,31 @@ func NewUserAnypointClient(config *UserClientConfig) (*UserAnypointClient, error
 	// including the authentication call below.
 	withUserAgent(c.HTTPClient, config.UserAgent)
 
-	config.mu.Lock()
-	if config.Token != "" {
-		c.Token = config.Token
-		c.OrgID = config.OrgID
-		config.mu.Unlock()
+	if providedToken != "" {
+		c.Token = providedToken
+		c.OrgID = providedOrg
+		if c.OrgID == "" && !lookedUp {
+			err := c.resolveOrg()
+			config.mu.Lock()
+			config.orgLookupDone = true
+			if err == nil && config.OrgID == "" {
+				config.OrgID = c.OrgID
+			} else if config.OrgID != "" {
+				c.OrgID = config.OrgID
+			} else {
+				c.OrgID = ""
+			}
+			config.mu.Unlock()
+		}
 		return c, nil
 	}
-	config.mu.Unlock()
+
+	if config.ClientID == "" {
+		return nil, fmt.Errorf("client_id is required")
+	}
+	if config.ClientSecret == "" {
+		return nil, fmt.Errorf("client_secret is required")
+	}
 
 	if err := c.authenticate(); err != nil {
 		return nil, fmt.Errorf("failed to authenticate user: %w", err)

@@ -47,6 +47,10 @@ type Config struct {
 	mu    sync.Mutex
 	Token string
 	OrgID string
+	// orgLookupDone is set after a provided access token has tried /accounts/api/me
+	// once. A token that cannot read that endpoint is still used; resources that
+	// set organization_id do not need the lookup.
+	orgLookupDone bool
 	// Cache provides per-apply response caching shared by all resources/data sources.
 	Cache *ResponseCache
 }
@@ -56,19 +60,20 @@ type Config struct {
 // re-authentication and reuse cached catalog lookups.
 func (c *Config) ToUserClientConfig() *UserClientConfig {
 	c.mu.Lock()
-	token, orgID := c.Token, c.OrgID
+	token, orgID, lookedUp := c.Token, c.OrgID, c.orgLookupDone
 	c.mu.Unlock()
 	return &UserClientConfig{
-		BaseURL:      c.BaseURL,
-		ClientID:     c.ClientID,
-		ClientSecret: c.ClientSecret,
-		Username:     c.Username,
-		Password:     c.Password,
-		Timeout:      c.Timeout,
-		UserAgent:    c.UserAgent,
-		Token:        token,
-		OrgID:        orgID,
-		Cache:        c.Cache,
+		BaseURL:       c.BaseURL,
+		ClientID:      c.ClientID,
+		ClientSecret:  c.ClientSecret,
+		Username:      c.Username,
+		Password:      c.Password,
+		Timeout:       c.Timeout,
+		UserAgent:     c.UserAgent,
+		Token:         token,
+		OrgID:         orgID,
+		orgLookupDone: lookedUp,
+		Cache:         c.Cache,
 	}
 }
 
@@ -76,12 +81,6 @@ func (c *Config) ToUserClientConfig() *UserClientConfig {
 func NewAnypointClient(config *Config) (*AnypointClient, error) {
 	if config == nil {
 		return nil, fmt.Errorf("config cannot be nil")
-	}
-	if config.ClientID == "" {
-		return nil, fmt.Errorf("client_id is required")
-	}
-	if config.ClientSecret == "" {
-		return nil, fmt.Errorf("client_secret is required")
 	}
 	baseURL := config.BaseURL
 	if baseURL == "" {
@@ -114,13 +113,33 @@ func NewAnypointClient(config *Config) (*AnypointClient, error) {
 	withUserAgent(c.HTTPClient, config.UserAgent)
 
 	config.mu.Lock()
-	if config.Token != "" {
-		c.Token = config.Token
-		c.OrgID = config.OrgID
-		config.mu.Unlock()
+	providedToken, providedOrg, lookedUp := config.Token, config.OrgID, config.orgLookupDone
+	config.mu.Unlock()
+	if providedToken != "" {
+		c.Token = providedToken
+		c.OrgID = providedOrg
+		if c.OrgID == "" && !lookedUp {
+			err := c.resolveOrg()
+			config.mu.Lock()
+			config.orgLookupDone = true
+			if err == nil && config.OrgID == "" {
+				config.OrgID = c.OrgID
+			} else if config.OrgID != "" {
+				c.OrgID = config.OrgID
+			} else {
+				c.OrgID = ""
+			}
+			config.mu.Unlock()
+		}
 		return c, nil
 	}
-	config.mu.Unlock()
+
+	if config.ClientID == "" {
+		return nil, fmt.Errorf("client_id is required")
+	}
+	if config.ClientSecret == "" {
+		return nil, fmt.Errorf("client_secret is required")
+	}
 
 	if err := c.authenticate(); err != nil {
 		return nil, fmt.Errorf("failed to authenticate: %w", err)
