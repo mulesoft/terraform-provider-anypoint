@@ -25,6 +25,19 @@ This directory contains examples for managing Anypoint Platform API Management r
 
 ---
 
+### [Dynamic Omni Gateway Cluster](./managed_omni_gateway_cluster/)
+- **Resource**: `anypoint_managed_omni_gateway_cluster`
+- **Description**: Create a cluster on a private space, shared space, or Runtime Fabric. Shards appear when an API is deployed with `omniClusterId`.
+- **API**: `/gatewaymanager/api/v1/organizations/{orgId}/environments/{envId}/clusters`
+
+---
+
+### [Dynamic Omni Gateway Cluster data sources](./managed_omni_gateway_cluster_ds/)
+- **Data Sources**: `anypoint_managed_omni_gateway_cluster`, `anypoint_managed_omni_gateway_clusters`
+- **Description**: Read one cluster and list the clusters in an environment.
+
+---
+
 ### [Managed Omni Gateway](./managed_omni_gateway/)
 - **Resource**: `anypoint_managed_omni_gateway`
 - **Data Source**: `anypoint_managed_omni_gateway`

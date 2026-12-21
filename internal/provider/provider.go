@@ -245,6 +245,7 @@ func (p *AnypointProvider) Resources(_ context.Context) []func() resource.Resour
 		resourceAccessManagement.NewConnectedAppScopesResource,
 		// API Management resources
 		resourceApiManagement.NewManagedOmniGatewayResource,
+		resourceApiManagement.NewOmniGatewayClusterResource,
 		resourceApiManagement.NewSelfManagedGatewayResource,
 		resourceApiManagement.NewAPIInstanceResource,
 		resourceApiManagement.NewAPIPolicyResource,
@@ -300,6 +301,8 @@ func (p *AnypointProvider) DataSources(_ context.Context) []func() datasource.Da
 		// API Management data sources
 		dsApiManagement.NewManagedOmniGatewayDataSource,
 		dsApiManagement.NewManagedOmniGatewaySingleDataSource,
+		dsApiManagement.NewOmniGatewayClusterDataSource,
+		dsApiManagement.NewOmniGatewayClusterSingleDataSource,
 		dsApiManagement.NewSelfManagedGatewayDataSource,
 		dsApiManagement.NewSelfManagedGatewaySingleDataSource,
 		dsApiManagement.NewAPIInstanceDataSource,
