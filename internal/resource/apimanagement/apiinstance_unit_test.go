@@ -2,6 +2,7 @@ package apimanagement
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -143,6 +144,7 @@ func nullAPIInstanceState(t *testing.T, r *APIInstanceResource) map[string]tftyp
 		"consumer_endpoint": tftypes.NewValue(tftypes.String, nil),
 		"upstream_uri":      tftypes.NewValue(tftypes.String, nil),
 		"gateway_id":        tftypes.NewValue(tftypes.String, nil),
+		"omni_cluster_id":   tftypes.NewValue(tftypes.String, nil),
 		"spec":              tftypes.NewValue(objType.AttributeTypes["spec"], nil),
 		"endpoint":          tftypes.NewValue(objType.AttributeTypes["endpoint"], nil),
 		"deployment":        tftypes.NewValue(objType.AttributeTypes["deployment"], nil),
@@ -269,6 +271,7 @@ func TestAPIInstanceResource_Read_Error(t *testing.T) {
 		"consumer_endpoint": tftypes.NewValue(tftypes.String, nil),
 		"upstream_uri":      tftypes.NewValue(tftypes.String, nil),
 		"gateway_id":        tftypes.NewValue(tftypes.String, nil),
+		"omni_cluster_id":   tftypes.NewValue(tftypes.String, nil),
 		"spec":              tftypes.NewValue(objType.AttributeTypes["spec"], nil),
 		"endpoint":          tftypes.NewValue(objType.AttributeTypes["endpoint"], nil),
 		"deployment":        tftypes.NewValue(objType.AttributeTypes["deployment"], nil),
@@ -429,6 +432,61 @@ func TestAPIInstanceResource_flattenInstance_Extra(t *testing.T) {
 	})
 }
 
+func TestAPIInstanceResource_DeploymentTargetIsExclusive(t *testing.T) {
+	r := NewAPIInstanceResource().(*APIInstanceResource)
+	ctx := context.Background()
+
+	gateway := APIInstanceResourceModel{
+		EnvironmentID: types.StringValue("env-1"),
+		Technology:    types.StringValue("omniGateway"),
+		Deployment: deploymentToObject(&DeploymentModel{
+			EnvironmentID:  types.StringValue("env-1"),
+			Type:           types.StringValue("HY"),
+			ExpectedStatus: types.StringValue("deployed"),
+			TargetID:       types.StringValue("gw-1"),
+			TargetName:     types.StringValue("gw"),
+			GatewayVersion: types.StringValue("1.15.1"),
+		}),
+	}
+	created := r.expandCreateRequest(ctx, gateway)
+	raw, err := json.Marshal(created.Deployment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(raw, &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["targetId"] != "gw-1" {
+		t.Fatalf("gateway deploy targetId = %v", body["targetId"])
+	}
+	if _, ok := body["omniClusterId"]; ok {
+		t.Fatalf("gateway deploy included omniClusterId: %v", body["omniClusterId"])
+	}
+
+	cluster := APIInstanceResourceModel{
+		EnvironmentID: types.StringValue("env-1"),
+		Technology:    types.StringValue("omniGateway"),
+		OmniClusterID: types.StringValue("cluster-1"),
+	}
+	r.ensureClusterDeployment(&cluster, "env-1")
+	created = r.expandCreateRequest(ctx, cluster)
+	raw, err = json.Marshal(created.Deployment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = map[string]any{}
+	if err := json.Unmarshal(raw, &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["omniClusterId"] != "cluster-1" {
+		t.Fatalf("cluster deploy omniClusterId = %v", body["omniClusterId"])
+	}
+	if _, ok := body["targetId"]; ok {
+		t.Fatalf("cluster deploy included targetId: %v", body["targetId"])
+	}
+}
+
 // --- ImportState – ID parsing ---
 
 func TestAPIInstanceResource_ImportState_IDParsing(t *testing.T) {
@@ -454,6 +512,7 @@ func TestAPIInstanceResource_ImportState_IDParsing(t *testing.T) {
 		"consumer_endpoint": tftypes.NewValue(tftypes.String, nil),
 		"upstream_uri":      tftypes.NewValue(tftypes.String, nil),
 		"gateway_id":        tftypes.NewValue(tftypes.String, nil),
+		"omni_cluster_id":   tftypes.NewValue(tftypes.String, nil),
 		"spec":              tftypes.NewValue(objType.AttributeTypes["spec"], nil),
 		"endpoint":          tftypes.NewValue(objType.AttributeTypes["endpoint"], nil),
 		"deployment":        tftypes.NewValue(objType.AttributeTypes["deployment"], nil),

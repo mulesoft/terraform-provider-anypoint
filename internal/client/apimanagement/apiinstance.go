@@ -122,6 +122,9 @@ type APIInstanceDeployment struct {
 	TargetID       string `json:"targetId,omitempty"`
 	TargetName     string `json:"targetName,omitempty"`
 	GatewayVersion string `json:"gatewayVersion,omitempty"`
+	// OmniClusterID deploys the instance onto a Dynamic Omni Gateway cluster.
+	// It replaces targetId. Leave it empty for a gateway deploy.
+	OmniClusterID string `json:"omniClusterId,omitempty"`
 }
 
 // --- Request Models ---

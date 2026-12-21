@@ -35,7 +35,7 @@ func TestAPIInstanceResource_Metadata(t *testing.T) {
 func TestAPIInstanceResource_Schema(t *testing.T) {
 	r := NewAPIInstanceResource()
 	requiredAttrs := []string{"environment_id"}
-	optionalAttrs := []string{"organization_id", "technology", "instance_label", "approval_method", "gateway_id", "spec", "endpoint", "deployment", "routing"}
+	optionalAttrs := []string{"organization_id", "technology", "instance_label", "approval_method", "gateway_id", "omni_cluster_id", "spec", "endpoint", "deployment", "routing"}
 	computedAttrs := []string{"id", "organization_id", "status", "product_version", "asset_id", "asset_version"}
 	testutil.TestResourceSchema(t, r, requiredAttrs, optionalAttrs, computedAttrs)
 }
@@ -149,6 +149,7 @@ func TestAPIInstanceResource_Read(t *testing.T) {
 		"consumer_endpoint": tftypes.NewValue(tftypes.String, nil),
 		"upstream_uri":      tftypes.NewValue(tftypes.String, nil),
 		"gateway_id":        tftypes.NewValue(tftypes.String, nil),
+		"omni_cluster_id":   tftypes.NewValue(tftypes.String, nil),
 		"spec":              tftypes.NewValue(specObjType, nil),
 		"endpoint":          tftypes.NewValue(endpointObjType, nil),
 		"deployment":        tftypes.NewValue(deploymentObjType, nil),
@@ -199,6 +200,7 @@ func TestAPIInstanceResource_ValidateConfig_ResponseTimeoutOmniGateway(t *testin
 		"consumer_endpoint": tftypes.NewValue(tftypes.String, nil),
 		"upstream_uri":      tftypes.NewValue(tftypes.String, nil),
 		"gateway_id":        tftypes.NewValue(tftypes.String, nil),
+		"omni_cluster_id":   tftypes.NewValue(tftypes.String, nil),
 		"spec":              tftypes.NewValue(specObjType, nil),
 		"endpoint": tftypes.NewValue(endpointObjType, map[string]tftypes.Value{
 			"deployment_type":  tftypes.NewValue(tftypes.String, "HY"),
@@ -248,6 +250,7 @@ func TestAPIInstanceResource_ImportState_Valid(t *testing.T) {
 		"consumer_endpoint": tftypes.NewValue(tftypes.String, nil),
 		"upstream_uri":      tftypes.NewValue(tftypes.String, nil),
 		"gateway_id":        tftypes.NewValue(tftypes.String, nil),
+		"omni_cluster_id":   tftypes.NewValue(tftypes.String, nil),
 		"spec":              tftypes.NewValue(specObjType, nil),
 		"endpoint":          tftypes.NewValue(endpointObjType, nil),
 		"deployment":        tftypes.NewValue(deploymentObjType, nil),
@@ -307,6 +310,7 @@ func TestAPIInstanceResource_ImportState_SimpleID(t *testing.T) {
 		"consumer_endpoint": tftypes.NewValue(tftypes.String, nil),
 		"upstream_uri":      tftypes.NewValue(tftypes.String, nil),
 		"gateway_id":        tftypes.NewValue(tftypes.String, nil),
+		"omni_cluster_id":   tftypes.NewValue(tftypes.String, nil),
 		"spec":              tftypes.NewValue(specObjType, nil),
 		"endpoint":          tftypes.NewValue(endpointObjType, nil),
 		"deployment":        tftypes.NewValue(deploymentObjType, nil),
@@ -429,6 +433,7 @@ func TestAPIInstanceResource_Read_ImportPath_EnrichesRouting(t *testing.T) {
 		"consumer_endpoint": tftypes.NewValue(tftypes.String, nil),
 		"upstream_uri":      tftypes.NewValue(tftypes.String, nil),
 		"gateway_id":        tftypes.NewValue(tftypes.String, nil),
+		"omni_cluster_id":   tftypes.NewValue(tftypes.String, nil),
 		"spec":              tftypes.NewValue(specObjType, nil),
 		"endpoint":          tftypes.NewValue(endpointObjType, nil),
 		"deployment":        tftypes.NewValue(deploymentObjType, nil),
@@ -554,6 +559,7 @@ func TestAPIInstanceResource_Read_ImportPath_PopulatesTLSContextID(t *testing.T)
 		"consumer_endpoint": tftypes.NewValue(tftypes.String, nil),
 		"upstream_uri":      tftypes.NewValue(tftypes.String, nil),
 		"gateway_id":        tftypes.NewValue(tftypes.String, nil),
+		"omni_cluster_id":   tftypes.NewValue(tftypes.String, nil),
 		"spec":              tftypes.NewValue(specObjType, nil),
 		"endpoint":          tftypes.NewValue(endpointObjType, nil),
 		"deployment":        tftypes.NewValue(deploymentObjType, nil),
@@ -674,6 +680,7 @@ func TestAPIInstanceResource_Read_ImportPath_PopulatesGatewayID(t *testing.T) {
 		"consumer_endpoint": tftypes.NewValue(tftypes.String, nil),
 		"upstream_uri":      tftypes.NewValue(tftypes.String, nil),
 		"gateway_id":        tftypes.NewValue(tftypes.String, nil),
+		"omni_cluster_id":   tftypes.NewValue(tftypes.String, nil),
 		"spec":              tftypes.NewValue(specObjType, nil),
 		"endpoint":          tftypes.NewValue(endpointObjType, nil),
 		"deployment":        tftypes.NewValue(deploymentObjType, nil),
@@ -743,6 +750,7 @@ func TestAPIInstanceResource_Read_NotFound(t *testing.T) {
 		"consumer_endpoint": tftypes.NewValue(tftypes.String, nil),
 		"upstream_uri":      tftypes.NewValue(tftypes.String, nil),
 		"gateway_id":        tftypes.NewValue(tftypes.String, nil),
+		"omni_cluster_id":   tftypes.NewValue(tftypes.String, nil),
 		"spec":              tftypes.NewValue(specObjType, nil),
 		"endpoint":          tftypes.NewValue(endpointObjType, nil),
 		"deployment":        tftypes.NewValue(deploymentObjType, nil),

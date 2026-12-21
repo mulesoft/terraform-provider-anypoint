@@ -163,4 +163,23 @@ func TestAPIInstance_UpgradeStateWrittenBeforePortAttribute(t *testing.T) {
 	if want := "http://0.0.0.0:8088/approach-d"; basePath != want {
 		t.Errorf("expected upgrade to preserve base_path %q, got %q", want, basePath)
 	}
+
+	clusterID, ok := attrs["omni_cluster_id"]
+	if !ok {
+		t.Fatal("omni_cluster_id is absent from the upgraded state; the schema declares it")
+	}
+	if !clusterID.IsNull() {
+		t.Errorf("expected omni_cluster_id to be null when upgrading state that never set it, got %s", clusterID)
+	}
+	var targetID string
+	var deployment map[string]tftypes.Value
+	if err := attrs["deployment"].As(&deployment); err != nil {
+		t.Fatalf("decoding deployment: %s", err)
+	}
+	if err := deployment["target_id"].As(&targetID); err != nil {
+		t.Fatalf("decoding deployment.target_id: %s", err)
+	}
+	if targetID != "00000000-0000-0000-0000-000000000gtw" {
+		t.Errorf("expected upgrade to preserve target_id, got %q", targetID)
+	}
 }
