@@ -57,6 +57,9 @@ type APIInstanceResourceModel struct {
 	UpstreamURI      types.String `tfsdk:"upstream_uri"`
 
 	GatewayID types.String `tfsdk:"gateway_id"`
+	// OmniClusterID deploys this instance onto a cluster instead of a gateway.
+	// Empty for every existing gateway deploy.
+	OmniClusterID types.String `tfsdk:"omni_cluster_id"`
 
 	Spec       *SpecModel   `tfsdk:"spec"`
 	Endpoint   types.Object `tfsdk:"endpoint"`
@@ -504,7 +507,14 @@ func (r *APIInstanceResource) Schema(_ context.Context, _ resource.SchemaRequest
 			"gateway_id": schema.StringAttribute{
 				Description: "The Omni Gateway UUID. When provided, the deployment block is auto-populated " +
 					"by fetching gateway details (target_id, target_name, gateway_version) from the Gateway Manager API. " +
-					"Mutually exclusive with specifying a full deployment block.",
+					"Mutually exclusive with omni_cluster_id and with specifying a full deployment block.",
+				Optional: true,
+			},
+			"omni_cluster_id": schema.StringAttribute{
+				Description: "Dynamic Omni Gateway cluster UUID. When set, the instance is deployed onto that cluster: " +
+					"the request sends deployment.omniClusterId and does not send targetId. " +
+					"Leave this empty to keep deploying to a gateway with gateway_id. " +
+					"Mutually exclusive with gateway_id and deployment.target_id.",
 				Optional: true,
 			},
 			"deployment": schema.SingleNestedAttribute{
@@ -682,6 +692,25 @@ func (r *APIInstanceResource) ValidateConfig(ctx context.Context, req resource.V
 		return
 	}
 
+	clusterID := configuredString(data.OmniClusterID)
+	gatewayID := configuredString(data.GatewayID)
+	if clusterID != "" && gatewayID != "" {
+		resp.Diagnostics.AddError(
+			"Conflicting configuration",
+			"'gateway_id' and 'omni_cluster_id' are mutually exclusive. Set gateway_id to deploy onto a gateway, or omni_cluster_id to deploy onto a cluster.",
+		)
+		return
+	}
+	if clusterID != "" {
+		if dep := deploymentFromObject(data.Deployment); dep != nil && configuredString(dep.TargetID) != "" {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("deployment").AtName("target_id"),
+				"Conflicting configuration",
+				"'deployment.target_id' and 'omni_cluster_id' cannot both be set. A cluster deploy does not send targetId.",
+			)
+		}
+	}
+
 	if !hasRouting {
 		return
 	}
@@ -732,7 +761,7 @@ func (r *APIInstanceResource) Create(ctx context.Context, req resource.CreateReq
 	}
 	envID := data.EnvironmentID.ValueString()
 
-	if !data.GatewayID.IsNull() && !data.GatewayID.IsUnknown() && (data.Deployment.IsNull() || data.Deployment.IsUnknown()) {
+	if configuredString(data.OmniClusterID) == "" && !data.GatewayID.IsNull() && !data.GatewayID.IsUnknown() && (data.Deployment.IsNull() || data.Deployment.IsUnknown()) {
 		dep, err := r.resolveGatewayDeployment(ctx, orgID, envID, data.GatewayID.ValueString())
 		if err != nil {
 			resp.Diagnostics.AddError("Error resolving gateway_id", err.Error())
@@ -749,6 +778,7 @@ func (r *APIInstanceResource) Create(ctx context.Context, req resource.CreateReq
 		})
 	}
 
+	r.ensureClusterDeployment(&data, envID)
 	createReq := r.expandCreateRequest(ctx, data)
 
 	instance, err := r.client.CreateAPIInstance(ctx, orgID, envID, createReq)
@@ -758,6 +788,7 @@ func (r *APIInstanceResource) Create(ctx context.Context, req resource.CreateReq
 	}
 
 	gatewayID := data.GatewayID
+	plannedClusterID := data.OmniClusterID
 	plannedRouting := data.Routing
 	plannedEndpoint := data.Endpoint
 	plannedDeployment := data.Deployment
@@ -765,6 +796,7 @@ func (r *APIInstanceResource) Create(ctx context.Context, req resource.CreateReq
 	plannedUpstreamURI := data.UpstreamURI
 	r.flattenInstance(ctx, instance, &data, orgID, envID)
 	data.GatewayID = gatewayID
+	data.OmniClusterID = keepOmniClusterID(data.OmniClusterID, plannedClusterID)
 	if !plannedUpstreamURI.IsNull() && !plannedUpstreamURI.IsUnknown() {
 		data.UpstreamURI = plannedUpstreamURI
 		data.Routing = types.ListNull(data.Routing.ElementType(ctx))
@@ -818,6 +850,7 @@ func (r *APIInstanceResource) Read(ctx context.Context, req resource.ReadRequest
 	// and attempt an update that often fails (e.g. "upstream uri is mandatory").
 	// User-managed fields are owned exclusively by Terraform config/state.
 	gatewayID := data.GatewayID
+	priorClusterID := data.OmniClusterID
 	existingRouting := data.Routing
 	existingEndpoint := data.Endpoint
 	existingDeployment := data.Deployment
@@ -831,6 +864,7 @@ func (r *APIInstanceResource) Read(ctx context.Context, req resource.ReadRequest
 	}
 
 	r.flattenInstance(ctx, instance, &data, orgID, envID)
+	data.OmniClusterID = keepOmniClusterID(data.OmniClusterID, priorClusterID)
 
 	// Restore user-managed fields from state.
 	// On the import path gateway_id is absent from state; derive it from deployment.target_id
@@ -963,7 +997,7 @@ func (r *APIInstanceResource) Update(ctx context.Context, req resource.UpdateReq
 		}
 	}
 
-	if !plan.GatewayID.IsNull() && !plan.GatewayID.IsUnknown() && (plan.Deployment.IsNull() || plan.Deployment.IsUnknown()) {
+	if configuredString(plan.OmniClusterID) == "" && !plan.GatewayID.IsNull() && !plan.GatewayID.IsUnknown() && (plan.Deployment.IsNull() || plan.Deployment.IsUnknown()) {
 		var dep *apimanagement.APIInstanceDeployment
 		dep, err = r.resolveGatewayDeployment(ctx, orgID, envID, plan.GatewayID.ValueString())
 		if err != nil {
@@ -981,6 +1015,7 @@ func (r *APIInstanceResource) Update(ctx context.Context, req resource.UpdateReq
 		})
 	}
 
+	r.ensureClusterDeployment(&plan, envID)
 	updateReq := r.expandUpdateRequest(ctx, plan)
 
 	// The PATCH endpoint requires routing[].upstreams[] to be strict {id, weight}
@@ -1018,12 +1053,14 @@ func (r *APIInstanceResource) Update(ctx context.Context, req resource.UpdateReq
 	}
 
 	gatewayID := plan.GatewayID
+	plannedClusterID := plan.OmniClusterID
 	plannedRouting := plan.Routing
 	plannedEndpoint := plan.Endpoint
 	plannedDeployment := plan.Deployment
 	plannedUpstreamURI := plan.UpstreamURI
 	r.flattenInstance(ctx, instance, &plan, orgID, envID)
 	plan.GatewayID = gatewayID
+	plan.OmniClusterID = keepOmniClusterID(plan.OmniClusterID, plannedClusterID)
 	if !plannedUpstreamURI.IsNull() && !plannedUpstreamURI.IsUnknown() {
 		plan.UpstreamURI = plannedUpstreamURI
 		plan.Routing = types.ListNull(plan.Routing.ElementType(ctx))
@@ -1084,6 +1121,68 @@ func (r *APIInstanceResource) ImportState(ctx context.Context, req resource.Impo
 }
 
 // --- Helpers ---
+
+func configuredString(value types.String) string {
+	if value.IsNull() || value.IsUnknown() {
+		return ""
+	}
+	return value.ValueString()
+}
+
+// keepOmniClusterID prefers the value the API returned. When the API omits it,
+// the value from config or prior state is kept so a gateway deploy is not
+// rewritten and a cluster deploy does not drift.
+func keepOmniClusterID(fromAPI, preferred types.String) types.String {
+	if configuredString(fromAPI) != "" {
+		return fromAPI
+	}
+	if configuredString(preferred) != "" {
+		return preferred
+	}
+	return types.StringNull()
+}
+
+// ensureClusterDeployment builds the deployment block for a cluster without
+// calling the gateway lookup. target_id is cleared so it is not sent.
+func (r *APIInstanceResource) ensureClusterDeployment(data *APIInstanceResourceModel, envID string) {
+	if configuredString(data.OmniClusterID) == "" {
+		return
+	}
+	dep := deploymentFromObject(data.Deployment)
+	if dep == nil {
+		dep = &DeploymentModel{
+			EnvironmentID:  types.StringValue(envID),
+			Type:           types.StringValue("HY"),
+			ExpectedStatus: types.StringValue("deployed"),
+			Overwrite:      types.BoolValue(false),
+		}
+	}
+	dep.TargetID = types.StringNull()
+	dep.TargetName = types.StringNull()
+	dep.GatewayVersion = types.StringNull()
+	if configuredString(dep.EnvironmentID) == "" {
+		dep.EnvironmentID = types.StringValue(envID)
+	}
+	if configuredString(dep.Type) == "" {
+		dep.Type = types.StringValue("HY")
+	}
+	if configuredString(dep.ExpectedStatus) == "" {
+		dep.ExpectedStatus = types.StringValue("deployed")
+	}
+	data.Deployment = deploymentToObject(dep)
+}
+
+// applyOmniClusterDeployment sends omniClusterId and drops the gateway target
+// fields. A gateway deploy leaves clusterID empty and is unchanged.
+func applyOmniClusterDeployment(dep *apimanagement.APIInstanceDeployment, clusterID string) {
+	if dep == nil || clusterID == "" {
+		return
+	}
+	dep.OmniClusterID = clusterID
+	dep.TargetID = ""
+	dep.TargetName = ""
+	dep.GatewayVersion = ""
+}
 
 // resolveGatewayDeployment fetches gateway details and builds a deployment payload.
 func (r *APIInstanceResource) resolveGatewayDeployment(ctx context.Context, orgID, envID, gatewayID string) (*apimanagement.APIInstanceDeployment, error) {
@@ -1167,6 +1266,7 @@ func (r *APIInstanceResource) expandCreateRequest(ctx context.Context, data APII
 			TargetName:     dep.TargetName.ValueString(),
 			GatewayVersion: dep.GatewayVersion.ValueString(),
 		}
+		applyOmniClusterDeployment(req.Deployment, configuredString(data.OmniClusterID))
 	}
 
 	if !data.UpstreamURI.IsNull() && !data.UpstreamURI.IsUnknown() {
@@ -1229,6 +1329,7 @@ func (r *APIInstanceResource) expandUpdateRequest(ctx context.Context, data APII
 			TargetName:     dep.TargetName.ValueString(),
 			GatewayVersion: dep.GatewayVersion.ValueString(),
 		}
+		applyOmniClusterDeployment(req.Deployment, configuredString(data.OmniClusterID))
 	}
 
 	// Routing is immutable after creation — the PATCH payload carries the current
@@ -1638,8 +1739,14 @@ func (r *APIInstanceResource) flattenInstance(_ context.Context, inst *apimanage
 			TargetName:     types.StringValue(inst.Deployment.TargetName),
 			GatewayVersion: types.StringValue(inst.Deployment.GatewayVersion),
 		})
+		if inst.Deployment.OmniClusterID != "" {
+			data.OmniClusterID = types.StringValue(inst.Deployment.OmniClusterID)
+		} else {
+			data.OmniClusterID = types.StringNull()
+		}
 	} else {
 		data.Deployment = types.ObjectNull(deploymentAttrTypes)
+		data.OmniClusterID = types.StringNull()
 	}
 
 	// Flatten routing into types.List

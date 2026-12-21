@@ -15,7 +15,8 @@ examples/
 │   └── user/            # User management
 ├── apimanagement/       # API Management resources
 │   ├── api_instance/    # API instance management
-│   ├── managed_omni_gateway/  # Omni Gateway management
+│   ├── managed_omni_gateway/         # Sized Omni Gateway
+│   ├── managed_omni_gateway_cluster/ # Dynamic Omni Gateway cluster
 │   ├── policies/        # API policy examples
 │   └── slatier/         # SLA tier configuration
 ├── auth_types/          # Authentication method examples
