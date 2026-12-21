@@ -157,6 +157,39 @@ func settleEndpointPort(kept, fromAPI types.Object) types.Object {
 	return endpointToObject(ep)
 }
 
+// basePathEqual reports whether two base_path values are equivalent. A null,
+// unknown, or empty base_path all denote the root listener path, so they are
+// treated as equal — this prevents a spurious diff when a config that omits
+// base_path round-trips through the platform (which returns "" for the root).
+func basePathEqual(a, b types.String) bool {
+	aRoot := a.IsNull() || a.IsUnknown() || a.ValueString() == ""
+	bRoot := b.IsNull() || b.IsUnknown() || b.ValueString() == ""
+	if aRoot && bRoot {
+		return true
+	}
+	return a.Equal(b)
+}
+
+// reconcileEndpoint is the Read-path reconciliation of the stored endpoint
+// (kept) against the one flattened from the live API response (fromAPI). It
+// keeps the stored endpoint — so platform-side churn on endpoint details does
+// not generate spurious diffs — and settles the port, but surfaces a genuine
+// base_path change made on the platform as drift. Only Read uses this; Create
+// and Update must keep the planned endpoint so state matches the plan.
+func reconcileEndpoint(kept, fromAPI types.Object) types.Object {
+	settled := settleEndpointPort(kept, fromAPI)
+	keptEp := endpointFromObject(settled)
+	apiEp := endpointFromObject(fromAPI)
+	if keptEp == nil || apiEp == nil {
+		return settled
+	}
+	if basePathEqual(keptEp.BasePath, apiEp.BasePath) {
+		return settled
+	}
+	keptEp.BasePath = apiEp.BasePath
+	return endpointToObject(keptEp)
+}
+
 // buildProxyURI constructs the Omni/Flex Gateway proxy URI the platform expects
 // for an API instance: http://0.0.0.0:<port>/<base_path>. The port defaults to
 // 8081 when the endpoint's port is null/unknown so that instances written before
@@ -848,7 +881,7 @@ func (r *APIInstanceResource) Read(ctx context.Context, req resource.ReadRequest
 		data.Routing = existingRouting
 	}
 	if !existingEndpoint.IsNull() && !existingEndpoint.IsUnknown() {
-		data.Endpoint = settleEndpointPort(existingEndpoint, data.Endpoint)
+		data.Endpoint = reconcileEndpoint(existingEndpoint, data.Endpoint)
 	}
 	data.Deployment = mergeDeploymentObjects(data.Deployment, existingDeployment)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
