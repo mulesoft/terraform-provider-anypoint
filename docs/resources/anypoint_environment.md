@@ -56,7 +56,11 @@ resource "anypoint_environment" "example" {
 
 ## Import
 
-An existing environment can be imported using its environment ID (UUID).
+An existing environment can be imported using its environment ID (UUID). When the
+environment lives in a child business group (sub-org), use the composite
+`<organization_id>/<environment_id>` form — otherwise the organization is resolved
+from the provider credentials (the root organization by default) and sub-org
+environments are not found.
 
 ### Using an import block (Terraform ≥ 1.5 — recommended)
 
@@ -89,4 +93,7 @@ terraform apply
 
 ```shell
 terraform import anypoint_environment.imported <environment_id>
+
+# For an environment in a child business group (sub-org):
+terraform import anypoint_environment.imported <organization_id>/<environment_id>
 ```
