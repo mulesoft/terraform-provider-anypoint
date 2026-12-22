@@ -157,17 +157,25 @@ func settleEndpointPort(kept, fromAPI types.Object) types.Object {
 	return endpointToObject(ep)
 }
 
-// basePathEqual reports whether two base_path values are equivalent. A null,
-// unknown, or empty base_path all denote the root listener path, so they are
-// treated as equal — this prevents a spurious diff when a config that omits
-// base_path round-trips through the platform (which returns "" for the root).
-func basePathEqual(a, b types.String) bool {
-	aRoot := a.IsNull() || a.IsUnknown() || a.ValueString() == ""
-	bRoot := b.IsNull() || b.IsUnknown() || b.ValueString() == ""
-	if aRoot && bRoot {
-		return true
+// normalizeBasePath reduces a base_path to its canonical comparable form: a
+// null/unknown value and the empty string both denote the root listener path,
+// and a single leading slash is cosmetic (buildProxyURI strips it when writing
+// the proxy URI and parseProxyURI drops it when reading it back), so "/my-api"
+// and "my-api" normalize identically.
+func normalizeBasePath(s types.String) string {
+	if s.IsNull() || s.IsUnknown() {
+		return ""
 	}
-	return a.Equal(b)
+	return strings.TrimPrefix(s.ValueString(), "/")
+}
+
+// basePathEqual reports whether two base_path values are equivalent after
+// normalization. A null, unknown, or empty base_path all denote the root
+// listener path, and a leading slash is not semantically meaningful — this
+// prevents a spurious diff when a config value round-trips through the platform,
+// which strips the leading slash (and returns "" for the root).
+func basePathEqual(a, b types.String) bool {
+	return normalizeBasePath(a) == normalizeBasePath(b)
 }
 
 // reconcileEndpoint is the Read-path reconciliation of the stored endpoint
