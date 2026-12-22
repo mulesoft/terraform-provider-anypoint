@@ -56,6 +56,17 @@ func TestReconcileEndpoint_SurfacesBasePathDrift(t *testing.T) {
 			wantBasePath: str("new-path"),
 			wantPort:     types.Int64Value(8082),
 		},
+		{
+			// Regression for the v1.1.2 leading-slash false diff: a config value
+			// of "/my-api" is stored verbatim but the API returns it without the
+			// leading slash ("my-api"). These are equivalent, so Read must keep
+			// the stored "/my-api" rather than overwrite it with the stripped form.
+			name:         "leading slash difference is not drift (config /my-api vs API my-api)",
+			kept:         endpointObjWithPort("HY", "http", str("/my-api"), knownPort, types.Int64Null()),
+			fromAPI:      endpointObjWithPort("HY", "http", str("my-api"), knownPort, types.Int64Null()),
+			wantBasePath: str("/my-api"),
+			wantPort:     knownPort,
+		},
 	}
 
 	for _, tt := range tests {
@@ -88,6 +99,10 @@ func TestBasePathEqual(t *testing.T) {
 		{"different paths", str("old"), str("new"), false},
 		{"path vs root", str("foo"), str(""), false},
 		{"root vs path", types.StringNull(), str("foo"), false},
+		{"leading slash is cosmetic", str("/my-api"), str("my-api"), true},
+		{"both leading slash", str("/my-api"), str("/my-api"), true},
+		{"leading slash on nested path", str("/api/v1"), str("api/v1"), true},
+		{"leading slash vs different path", str("/foo"), str("bar"), false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
